@@ -18,6 +18,14 @@ DEFAULT_AD_ACCOUNT_FIELDS = [
     'created_time', 'id'
 ]
 
+DEFAULT_ADSETS_FIELDS = [
+    'id', 'name', 'effective_status', 'campaign_id',
+    'daily_budget', 'lifetime_budget', 'budget_remaining',
+    'optimization_goal', 'bid_strategy', 'billing_event',
+    'promoted_object', 'attribution_spec', 'destination_type',
+    'start_time', 'end_time', 'created_time', 'updated_time',
+]
+
 # Create an MCP server
 mcp = FastMCP("fb-api-mcp-server")
 
@@ -1762,10 +1770,11 @@ def get_adsets_by_campaign(
     params = {
         'access_token': access_token
     }
-    
-    if fields:
-        params['fields'] = ','.join(fields)
-    
+
+    effective_fields = fields if fields is not None else DEFAULT_ADSETS_FIELDS
+    if effective_fields:
+        params['fields'] = ','.join(effective_fields)
+
     if filtering:
         params['filtering'] = json.dumps(filtering)
     
@@ -2288,6 +2297,85 @@ def get_activities_by_adset(
         if until:
             params['until'] = until
     
+    return _make_graph_api_call(url, params)
+
+
+# --- Pixel Tools ---
+
+@mcp.tool()
+def get_pixel_stats(
+    pixel_id: str,
+    start_time: Optional[int] = None,
+    end_time: Optional[int] = None,
+    aggregation: str = 'event',
+) -> Dict:
+    """Retrieves aggregated stats for a Facebook pixel.
+
+    Calls GET /v22.0/<pixel_id>/stats. Useful for monitoring pixel event volume
+    broken down by event type, device, or country.
+
+    Args:
+        pixel_id (str): The pixel ID, e.g. '123456789'.
+        start_time (Optional[int]): Start time as Unix timestamp (UTC).
+        end_time (Optional[int]): End time as Unix timestamp (UTC).
+        aggregation (str): Aggregation dimension. Options: 'event', 'device', 'country'.
+            Default: 'event'.
+
+    Returns:
+        Dict: Raw Graph API response with pixel stats in the 'data' list.
+    """
+    access_token = _get_fb_access_token()
+    url = f"{FB_GRAPH_URL}/{pixel_id}/stats"
+    params = {'access_token': access_token, 'aggregation': aggregation}
+    if start_time is not None:
+        params['start_time'] = start_time
+    if end_time is not None:
+        params['end_time'] = end_time
+    return _make_graph_api_call(url, params)
+
+
+@mcp.tool()
+def get_pixel_events(pixel_id: str) -> Dict:
+    """Retrieves pixel details including last fired time.
+
+    Calls GET /v22.0/<pixel_id>?fields=id,name,last_fired_time. Useful to confirm
+    which pixel events are active and when they last fired.
+
+    Args:
+        pixel_id (str): The pixel ID, e.g. '123456789'.
+
+    Returns:
+        Dict: Pixel object with id, name, and last_fired_time fields.
+    """
+    access_token = _get_fb_access_token()
+    url = f"{FB_GRAPH_URL}/{pixel_id}"
+    params = {
+        'access_token': access_token,
+        'fields': 'id,name,last_fired_time',
+    }
+    return _make_graph_api_call(url, params)
+
+
+@mcp.tool()
+def get_custom_conversions(act_id: str) -> Dict:
+    """Lists custom conversions for a Facebook ad account.
+
+    Calls GET /v22.0/<act_id>/customconversions with standard conversion fields.
+    Useful for identifying which custom conversion events are configured and active.
+
+    Args:
+        act_id (str): The ad account ID prefixed with 'act_', e.g. 'act_123456'.
+
+    Returns:
+        Dict: Response with 'data' list of custom conversion objects, each containing
+              name, id, pixel, custom_event_type, rule, and last_fired_time.
+    """
+    access_token = _get_fb_access_token()
+    url = f"{FB_GRAPH_URL}/{act_id}/customconversions"
+    params = {
+        'access_token': access_token,
+        'fields': 'name,id,pixel,custom_event_type,rule,last_fired_time',
+    }
     return _make_graph_api_call(url, params)
 
 
